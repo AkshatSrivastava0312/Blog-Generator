@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import html
 import json
 import re
@@ -10,7 +11,7 @@ import sys
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import urlparse
 
 from dotenv import load_dotenv
@@ -18,7 +19,19 @@ from openai import OpenAI, OpenAIError
 
 TEXT_MODEL = "gpt-6-luna"
 IMAGE_MODEL = "gpt-image-2.5-flare"
+MODERATION_MODEL = "omni-moderation-latest"
 MAX_REVISION_ATTEMPTS = 3
+CONTENT_REJECTION_MESSAGE = (
+    "This isn't content we can generate. Please choose a different topic "
+    "that doesn't promote harm or unsafe behavior."
+)
+
+
+class ContentModerationError(RuntimeError):
+    """Raised when a requested blog topic is flagged by content moderation."""
+
+    def __init__(self) -> None:
+        super().__init__(CONTENT_REJECTION_MESSAGE)
 
 
 @dataclass(frozen=True)
@@ -32,6 +45,32 @@ class ResearchFact:
 @dataclass(frozen=True)
 class Research:
     facts: list[ResearchFact]
+
+
+@dataclass(frozen=True)
+class GeneratedPost:
+    title: str
+    markdown: str
+    header_image: bytes
+    html: str
+    metadata: dict[str, Any]
+
+
+def ensure_content_allowed(
+    client: OpenAI, topic: str, brief: str | None = None
+) -> None:
+    moderation_input = f"Blog topic: {topic.strip()}"
+    if brief:
+        moderation_input += f"\nClarifications: {brief.strip()}"
+
+    response = client.moderations.create(
+        model=MODERATION_MODEL,
+        input=moderation_input,
+    )
+    if not response.results:
+        raise RuntimeError("The moderation API returned no results.")
+    if any(result.flagged for result in response.results):
+        raise ContentModerationError()
 
 
 def ask_json(
@@ -69,7 +108,7 @@ def ask_json(
     return result
 
 
-def clarify_topic(client: OpenAI, topic: str) -> str:
+def clarification_questions(client: OpenAI, topic: str) -> list[str]:
     result = ask_json(
         client,
         name="blog_clarifications",
@@ -87,7 +126,7 @@ def clarify_topic(client: OpenAI, topic: str) -> str:
         },
         prompt=(
             "You are the Clarifier Agent. Formulate up to 3 targeted questions "
-            "that would materially improve a blog post based on this topic. "
+            "that would materially improve a blog post based on this topic. You may ask about the intended audience, tone, style, scope, or any other aspect of the topic.\n"
             "If the topic is already clear enough, return no questions.\n"
             f"Topic: {topic}"
         ),
@@ -95,15 +134,33 @@ def clarify_topic(client: OpenAI, topic: str) -> str:
     questions = result["questions"]
     if not isinstance(questions, list) or len(questions) > 3:
         raise RuntimeError("Clarifier Agent returned more than 3 questions.")
+    if any(not isinstance(question, str) or not question.strip() for question in questions):
+        raise RuntimeError("Clarifier Agent returned an empty question.")
+    return [question.strip() for question in questions]
 
+
+def build_clarification_brief(
+    questions: list[str], answers: list[str]
+) -> str:
+    if len(questions) != len(answers):
+        raise ValueError("Each clarification question must have one answer.")
+    included_answers: list[str] = []
+    for question, answer in zip(questions, answers):
+        if answer.strip():
+            included_answers.append(f"Q: {question}\nA: {answer.strip()}")
+    return (
+        "\n".join(included_answers)
+        if included_answers
+        else "No additional clarification."
+    )
+
+
+def clarify_topic(client: OpenAI, topic: str) -> str:
+    questions = clarification_questions(client, topic)
     answers: list[str] = []
     for index, question in enumerate(questions, start=1):
-        if not isinstance(question, str) or not question.strip():
-            raise RuntimeError("Clarifier Agent returned an empty question.")
-        answer = input(f"\nClarification {index}/{len(questions)}: {question}\n> ")
-        if answer.strip():
-            answers.append(f"Q: {question}\nA: {answer.strip()}")
-    return "\n".join(answers) if answers else "No additional clarification."
+        answers.append(input(f"\nClarification {index}/{len(questions)}: {question}\n> "))
+    return build_clarification_brief(questions, answers)
 
 
 def research_topic(client: OpenAI, topic: str, brief: str) -> Research:
@@ -138,9 +195,11 @@ def research_topic(client: OpenAI, topic: str, brief: str) -> Research:
             "Return exactly 4 concise, useful facts, each verified against a "
             "credible source. For each fact include that source's exact title "
             "and URL, plus a short paraphrase of the relevant supporting passage "
-            "as an evidence excerpt. Do not invent citations or copy long "
-            "passages verbatim. Prefer primary or authoritative sources and "
-            "avoid repeating the same source.\n"
+            "as an evidence excerpt. Prefer concrete findings, named examples, "
+            "or measured results when the sources provide them; do not invent "
+            "numbers or imply that a source proves more than it does. Do not "
+            "invent citations or copy long passages verbatim. Prefer primary "
+            "or authoritative sources and avoid repeating the same source.\n"
             f"Topic: {topic}\nBrief: {brief}"
         ),
         tools=[{"type": "web_search"}],
@@ -214,9 +273,16 @@ def write_draft(
         prompt=(
             "You are the Writer Agent. Write an original, useful, well-structured "
             "Markdown blog post based on the topic, brief, and cited research. "
-            "Use the supplied citations inline as [1] through [4], and do not "
-            "introduce unsupported factual claims. Return a concise title and "
-            "the complete post body (do not include a duplicate title heading).\n"
+            "Honor the audience and tone in the brief, explain technical terms "
+            "in plain language, and connect sections with natural transitions. "
+            "Use the supplied citations inline as [1] through [4], placing each "
+            "marker immediately after the claim it supports. Integrate research "
+            "as specific paraphrased examples or findings, and do not make broad "
+            "claims the supplied evidence does not establish. Do not invent "
+            "statistics or use quotation marks for paraphrased excerpts. On "
+            "revision, address each actionable point in the feedback without "
+            "adding unsupported claims. Return a concise title and the complete "
+            "post body (do not include a duplicate title heading).\n"
             f"Topic: {topic}\nBrief and clarifications: {brief}\n"
             f"Verified research:\n{render_facts(research)}\n"
             f"Previous draft:\n{previous_draft or 'None'}\n"
@@ -257,12 +323,19 @@ def review_draft(
         },
         prompt=(
             f"You are the {stage.replace('_', ' ').title()} Agent. Review this "
-            "draft and return a programmatic approval verdict with actionable "
-            "feedback. Reject unsupported claims, inaccurate or missing "
-            "citations, and unclear writing. For the Content Verifier, focus "
-            "especially on natural, authentic phrasing and tone/style. For the "
-            "Editor, focus on structure, grammar, readability, and consistency. "
-            "Approve only when the relevant checks pass.\n"
+            "draft and return a programmatic approval verdict with concise, "
+            "specific, actionable feedback. Check material factual claims "
+            "against the supplied research and verify that citations appear "
+            "immediately after the claims they support. Reject a factual claim "
+            "only when you can identify what is unsupported or mismatched and "
+            "which research evidence is insufficient; do not demand new evidence "
+            "that is not supplied, direct quotations of paraphrased excerpts, or "
+            "extra statistics when the sources provide none. For the Content "
+            "Verifier, also check whether the language is natural, clear, and "
+            "appropriate for the requested audience and tone. For the Editor, "
+            "focus on structure, grammar, readability, and consistency. Approve "
+            "when the relevant checks pass, and do not reject solely to suggest "
+            "optional stylistic improvements.\n"
             f"Title: {title}\nArticle:\n{markdown}\n"
             f"Research sources:\n{render_facts(research)}"
         ),
@@ -325,8 +398,8 @@ def pass_review_gate(
 
 
 def generate_header_image(
-    client: OpenAI, topic: str, title: str, markdown: str, output_path: Path
-) -> str:
+    client: OpenAI, topic: str, title: str, markdown: str
+) -> tuple[str, bytes]:
     result = ask_json(
         client,
         name="blog_image_prompt",
@@ -356,10 +429,7 @@ def generate_header_image(
     )
     if not image_response.data or not image_response.data[0].b64_json:
         raise RuntimeError("Image generation returned no image data.")
-    import base64
-
-    output_path.write_bytes(base64.b64decode(image_response.data[0].b64_json))
-    return image_prompt.strip()
+    return image_prompt.strip(), base64.b64decode(image_response.data[0].b64_json)
 
 
 def generate_tags(client: OpenAI, title: str, markdown: str) -> list[str]:
@@ -528,20 +598,36 @@ def slugify(value: str) -> str:
     return slug[:60].strip("-") or "blog-post"
 
 
-def run_workflow(topic: str, output_root: Path) -> Path:
-    load_dotenv()
-    client = OpenAI()
+def generate_post(
+    topic: str,
+    *,
+    brief: str | None = None,
+    client: OpenAI | None = None,
+    progress_callback: Callable[[str], None] | None = None,
+) -> GeneratedPost:
+    load_dotenv(override=True)
+    workflow_client = client if client is not None else OpenAI()
 
-    print("Clarifier Agent: preparing targeted questions...")
-    brief = clarify_topic(client, topic)
-    print("Researcher Agent: searching for verified facts and sources...")
-    research = research_topic(client, topic, brief)
-    print("Writer Agent: drafting the article...")
-    title, markdown = write_draft(client, topic, brief, research)
+    def announce(message: str) -> None:
+        print(message)
+        if progress_callback is not None:
+            progress_callback(message)
 
-    print("Content Verifier: checking tone, style, authenticity, and citations...")
+    if brief is None:
+        announce("Moderation: checking the requested topic...")
+        ensure_content_allowed(workflow_client, topic)
+        announce("Clarifier Agent: preparing targeted questions...")
+        brief = clarify_topic(workflow_client, topic)
+    announce("Moderation: checking the topic and clarifications...")
+    ensure_content_allowed(workflow_client, topic, brief)
+    announce("Researcher Agent: searching for verified facts and sources...")
+    research = research_topic(workflow_client, topic, brief)
+    announce("Writer Agent: drafting the article...")
+    title, markdown = write_draft(workflow_client, topic, brief, research)
+
+    announce("Content Verifier: checking tone, style, authenticity, and citations...")
     title, markdown = pass_review_gate(
-        client,
+        workflow_client,
         stage="content_verifier",
         topic=topic,
         brief=brief,
@@ -549,9 +635,9 @@ def run_workflow(topic: str, output_root: Path) -> Path:
         title=title,
         markdown=markdown,
     )
-    print("Editor Agent: checking editorial quality...")
+    announce("Editor Agent: checking editorial quality...")
     title, markdown = pass_review_gate(
-        client,
+        workflow_client,
         stage="editor",
         topic=topic,
         brief=brief,
@@ -560,46 +646,61 @@ def run_workflow(topic: str, output_root: Path) -> Path:
         markdown=markdown,
     )
 
-    timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    publish_dir = output_root / f"{timestamp}-{slugify(title)}"
-    publish_dir.mkdir(parents=True, exist_ok=False)
+    announce("Image Designer: creating the landscape header image...")
+    image_prompt, header_image = generate_header_image(
+        workflow_client, topic, title, markdown
+    )
+    announce("Tag Generator: generating article tags...")
+    tags = generate_tags(workflow_client, title, markdown)
 
-    print("Image Designer: creating the landscape header image...")
-    image_prompt = generate_header_image(
-        client, topic, title, markdown, publish_dir / "header.png"
-    )
-    print("Tag Generator: generating article tags...")
-    tags = generate_tags(client, title, markdown)
-
-    (publish_dir / "article.md").write_text(
-        f"# {title}\n\n{markdown}\n", encoding="utf-8"
-    )
-    (publish_dir / "index.html").write_text(
-        make_html(title, markdown, tags, research, "header.png"), encoding="utf-8"
-    )
-    (publish_dir / "metadata.json").write_text(
-        json.dumps(
+    metadata = {
+        "title": title,
+        "topic": topic,
+        "tags": tags,
+        "image_prompt": image_prompt,
+        "sources": [
             {
-                "title": title,
-                "topic": topic,
-                "tags": tags,
-                "image_prompt": image_prompt,
-                "sources": [
-                    {
-                        "fact": fact.fact,
-                        "excerpt": fact.excerpt,
-                        "title": fact.title,
-                        "url": fact.url,
-                    }
-                    for fact in research.facts
-                ],
-                "text_model": TEXT_MODEL,
-                "image_model": IMAGE_MODEL,
-            },
-            ensure_ascii=False,
-            indent=2,
-        )
-        + "\n",
+                "fact": fact.fact,
+                "excerpt": fact.excerpt,
+                "title": fact.title,
+                "url": fact.url,
+            }
+            for fact in research.facts
+        ],
+        "text_model": TEXT_MODEL,
+        "image_model": IMAGE_MODEL,
+    }
+    return GeneratedPost(
+        title=title,
+        markdown=f"# {title}\n\n{markdown}\n",
+        header_image=header_image,
+        html=make_html(title, markdown, tags, research, "header.png"),
+        metadata=metadata,
+    )
+
+
+def run_workflow(
+    topic: str,
+    output_root: Path,
+    *,
+    brief: str | None = None,
+    client: OpenAI | None = None,
+    progress_callback: Callable[[str], None] | None = None,
+) -> Path:
+    post = generate_post(
+        topic,
+        brief=brief,
+        client=client,
+        progress_callback=progress_callback,
+    )
+    timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    publish_dir = output_root / f"{timestamp}-{slugify(post.title)}"
+    publish_dir.mkdir(parents=True, exist_ok=False)
+    (publish_dir / "article.md").write_text(post.markdown, encoding="utf-8")
+    (publish_dir / "index.html").write_text(post.html, encoding="utf-8")
+    (publish_dir / "header.png").write_bytes(post.header_image)
+    (publish_dir / "metadata.json").write_text(
+        json.dumps(post.metadata, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
     return publish_dir
@@ -623,6 +724,9 @@ def main() -> int:
 
     try:
         publish_dir = run_workflow(topic, args.output)
+    except ContentModerationError as error:
+        print(str(error), file=sys.stderr)
+        return 1
     except OpenAIError as error:
         print(f"OpenAI API error: {error}", file=sys.stderr)
         return 1

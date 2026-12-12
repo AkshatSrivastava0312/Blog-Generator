@@ -4,8 +4,32 @@
 
 It takes a blog topic through clarification, web research, drafting, two review
 gates, header-image generation, tag generation, and local HTML generation.
+You can use the Streamlit app or the command-line interface.
 
-## How do I run it?
+## How do I run the Streamlit app?
+
+From the project directory, start the app with:
+
+```powershell
+.\.venv\Scripts\python.exe -m streamlit run app.py
+```
+
+The browser app collects the topic and clarification answers, shows workflow
+progress, previews the article, and provides a ZIP download containing
+`index.html` and `header.png`. The ZIP filename is based on the article title.
+The app keeps the article in memory for the current session and does not save
+generated posts to the app's filesystem. Download the ZIP before leaving or
+resetting the session.
+
+## Are actions rate-limited?
+
+Yes. In a rolling hour, each Streamlit browser session allows up to five topic
+clarification requests and three article-generation requests. Resetting the app
+does not reset these limits. The limit is session-local, so it does not prevent
+other browser sessions or users from making requests. A public deployment should
+also use a shared or hosting-level rate limiter.
+
+## Can I still run it from the command line?
 
 From the project directory, run:
 
@@ -19,19 +43,39 @@ a different output directory.
 ## Which models and API features are required?
 
 Text generation and review use `gpt-6-luna`; header-image generation uses
-`gpt-image-2.5-flare`. Research requires the Responses API `web_search` tool.
-Your API account must have access to all of them.
+`gpt-image-2.5-flare`. Topic screening uses `omni-moderation-latest`, and
+research requires the Responses API `web_search` tool. Your API account must
+have access to all of them.
+
+## What topics can the app generate?
+
+The app checks the topic before asking clarification questions, then checks the
+topic and any submitted clarifications again before research. Requests flagged
+by `omni-moderation-latest` are stopped with the message: “This isn't content we
+can generate. Please choose a different topic that doesn't promote harm or
+unsafe behavior.” If the moderation service fails or returns no result, the
+workflow stops rather than generating without a moderation decision.
+In the Streamlit app, a local check first rejects clearly malformed or
+gibberish-looking topics before any API request is made. It is a lightweight
+check rather than a full understanding of meaning, so a topic that passes still
+goes through the normal moderation step.
 
 ## Where do I put my API key?
 
-Set `OPENAI_API_KEY` in your environment or in a `.env` file in the project
-directory. Do not share the key or commit `.env` to source control.
+Set `OPENAI_API_KEY` in your environment or in a `.env` file for local use. On
+Streamlit Community Cloud, add it to the app's **Secrets** settings:
+
+```toml
+OPENAI_API_KEY = "your-api-key"
+```
+
+Do not share the key or commit `.env` to source control.
 
 ## Will the workflow always ask clarification questions?
 
 No. The Clarifier can ask up to three questions if it believes the topic would
-benefit from more detail. If it asks, answer in the terminal. Blank answers are
-ignored.
+benefit from more detail. Answer in the browser when using Streamlit or in the
+terminal when using the command-line interface. Blank answers are ignored.
 
 ## How many sources and searches are used?
 
@@ -42,20 +86,32 @@ URL format, but it does not independently verify the source contents.
 ## What happens if a reviewer rejects the article?
 
 The Writer receives feedback and revises the draft. The Content Verifier and
-Editor each allow up to three revisions after their initial review. If a gate
-still rejects the article, the workflow stops with an error instead of
-continuing to publication.
+Editor each perform an initial review and may then request up to three revisions.
+For the Content Verifier, an approved draft must also contain inline citations
+`[1]` through `[4]`; missing markers are converted into revision feedback even
+if the model returned `approved: true`. If a gate still rejects the draft after
+the revision limit, the workflow stops with an error instead of continuing to
+publication.
+
+## Can I submit feedback?
+
+The Streamlit app does not collect or store feedback.
+
+## What does Reset for a new article clear?
+
+Reset clears the topic, clarification questions and answers, and the current
+article. It does not clear the rolling session rate-limit counters.
 
 ## What does “published” mean here?
 
-It means the workflow generated local files. It does not host, upload, or
-deploy the page. Open the generated `index.html` in a browser to view it.
+The Streamlit app prepares an article and offers a downloadable HTML package;
+it does not host or persistently publish the page.
 
 ## Where are the generated files?
 
-By default, each run creates a timestamped subfolder beneath `published`. It
-contains `article.md`, `index.html`, `header.png`, and `metadata.json`. The CLI
-prints the full output path at the end of a successful run.
+The Streamlit app keeps articles only in the active session. The command-line
+workflow writes a timestamped output folder, containing `article.md`,
+`index.html`, `header.png`, and `metadata.json`.
 
 ## Can I change the output location?
 
@@ -74,9 +130,15 @@ lists, and fenced code blocks. It is not a full Markdown implementation.
 
 Check that the API key is configured correctly, that the account has access to
 the requested model and web-search feature, and that network access is
-available. The CLI reports API and workflow errors and exits unsuccessfully.
-Because files are created during the final stages, a failure may leave a
-partially populated timestamped output folder.
+available. The command-line interface exits unsuccessfully and the Streamlit
+app displays the API or workflow error. Because files are created during the
+final stages, a failure may leave a partially populated timestamped output
+folder.
+
+If the API reports `missing_scope` or says `model.request` is missing, use an
+API key that has model-request permission for the selected project. For a
+restricted key, enable the `model.request` scope; also verify the organization
+and project roles assigned to the key.
 
 ## Does a generated citation guarantee that a claim is correct?
 
@@ -89,3 +151,7 @@ Verify important claims and links before using or publishing the content.
 API calls may incur charges according to the provider account's pricing and
 usage terms. Research, revisions, text generation, and image generation all
 make API requests.
+
+## Author
+
+Created by **Akshat Srivastava** — [akshat.srivastava0312@gmail.com](mailto:akshat.srivastava0312@gmail.com).

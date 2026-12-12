@@ -1,11 +1,12 @@
 # Blog Generator
 
 This project implements the blog-production workflow shown in
-[`Blog Workflow.drawio.png`](<Blog Workflow.drawio.png>). It takes a topic,
+[`Blog Workflow.png`](<Blog Workflow.png>). It takes a topic,
 clarifies the brief, researches supporting facts, writes and reviews an article,
-generates a header image and tags, and creates a local HTML page.
+generates a header image and tags, and creates a local HTML page. Use the
+Streamlit frontend or run the workflow from the command line.
 
-![Blog workflow diagram](<Blog Workflow.drawio.png>)
+![Blog workflow diagram](<Blog Workflow.png>)
 
 ## Requirements and setup
 
@@ -13,7 +14,7 @@ generates a header image and tags, and creates a local HTML page.
 - An `OPENAI_API_KEY` set in the environment or in a `.env` file in this
   directory. Keep the key private; do not commit `.env`.
 - API access to `gpt-6-luna`, `gpt-image-2.5-flare`, and the Responses API
-  `web_search` tool.
+  `web_search` tool, plus `omni-moderation-latest`.
 
 Install dependencies in the project's virtual environment if needed:
 
@@ -21,7 +22,59 @@ Install dependencies in the project's virtual environment if needed:
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-## Run the workflow
+## Run the Streamlit app
+
+Start the browser-based app from the project directory:
+
+```powershell
+.\.venv\Scripts\python.exe -m streamlit run app.py
+```
+
+The app first shows a short welcome guide. Select **Understood** to open the
+generator, or choose **Instructions** in the left navigation for a detailed
+walkthrough. You can return to **Blog Generator App** from that navigation
+without losing your current topic or answers. The application icon uses the
+open-source Material Symbols `edit_note` icon.
+
+After selecting **Understood**, enter a topic, prepare clarifying questions,
+and submit your answers to generate the article. Configure `OPENAI_API_KEY` in
+the environment or `.env` file. The app keeps the generated article in memory
+for the current Streamlit session and provides a sidebar download for a ZIP
+named after the article title, containing the HTML page and header image. It
+does not save articles or feedback to the app's filesystem; download the ZIP
+before leaving or resetting the session. Before making any API requests, the
+Streamlit app checks for clearly malformed or gibberish topics locally. This
+lightweight check is not a perfect measure of meaning; topics that pass it
+still go through the existing moderation check. Use **Reset for a new article**
+to clear the current conversation and inputs.
+
+### Deploy to Streamlit Community Cloud
+
+Deploy this repository with `app.py` as the entry point. Add your API key as
+`OPENAI_API_KEY` in the app's **Secrets** settings (TOML format):
+
+```toml
+OPENAI_API_KEY = "your-api-key"
+```
+
+Community Cloud's local filesystem is not used for article persistence. Each
+generated article is held in the active app session; users should download the
+ZIP package to keep it. The command-line workflow below remains available for
+local runs that write files to disk.
+
+The topic is checked with `omni-moderation-latest` before clarification, and
+the topic plus submitted clarifications are checked again before research.
+Requests flagged by the moderation model are stopped with a message that the
+requested content cannot be generated. If moderation is unavailable, the
+workflow stops instead of proceeding without the check.
+
+The app allows up to five topic clarifications and three article generations
+per Streamlit browser session in a rolling hour. This limit survives the Reset
+button but does not stop someone from opening new sessions. For a public
+deployment, use a shared rate limiter or hosting/proxy-level controls for
+cross-session protection.
+
+## Run from the command line
 
 Pass a topic on the command line:
 
@@ -41,8 +94,9 @@ Choose a different output root with `--output`:
 .\.venv\Scripts\python.exe blog_workflow.py --output .\published "Your topic"
 ```
 
-The workflow runs the stages below in order. All text generation and review
-stages use `gpt-6-luna`; image generation uses `gpt-image-2.5-flare`.
+The workflow moderates the topic and clarifications with
+`omni-moderation-latest`. All text generation and review stages use
+`gpt-6-luna`; image generation uses `gpt-image-2.5-flare`.
 
 ## Agents and stages
 
@@ -50,16 +104,18 @@ stages use `gpt-6-luna`; image generation uses `gpt-image-2.5-flare`.
 
 **Working:** Reads the submitted topic and decides whether a more focused
 audience, angle, or scope would help. It can ask up to three targeted
-clarification questions. The answers are collected in the terminal. Blank
-answers are omitted. If there are no useful questions or no answers, the
-workflow continues with the original topic and a note that there was no
-additional clarification.
+clarification questions. The Streamlit app collects answers in the browser,
+while the command-line workflow collects them in the terminal. Blank answers
+are omitted. If there are no useful questions or no answers, the workflow
+continues with the original topic and a note that there was no additional
+clarification.
 
 **Input:** The topic supplied on the command line or at the `Blog topic:` prompt.
 
 **Output:** Zero to three questions for the user, followed by a brief containing
-the non-empty question-and-answer pairs. The brief is passed to the Researcher
-and Writer.
+the non-empty question-and-answer pairs. In the Streamlit app, questions and
+answers are collected in the browser; the command-line workflow collects them
+in the terminal. The brief is passed to the Researcher and Writer.
 
 ### 2. Researcher Agent
 
@@ -79,9 +135,10 @@ included in the final HTML and `metadata.json`.
 
 **Working:** Produces an original, structured Markdown article based on the
 topic, brief, and research. It is instructed to use inline citations `[1]`
-through `[4]` and avoid unsupported factual claims. When a reviewer requests
-changes, it receives the prior draft and the review feedback and produces a
-revised draft.
+through `[4]` immediately after the claims they support, explain technical
+terms for the requested audience, and avoid unsupported factual claims. When a
+reviewer requests changes, it receives the prior draft and the review feedback
+and produces a revised draft grounded in the supplied evidence.
 
 **Input:** Topic, clarification brief, four cited facts, and—during a revision—
 the previous draft and reviewer feedback.
@@ -92,8 +149,10 @@ an inline marker for every supplied research item.
 ### 4. Content Verifier
 
 **Working:** Reviews the title and article against the research, focusing on
-natural, authentic phrasing, tone, style, clarity, and citations. It returns a
-structured JSON verdict. On rejection, its feedback is sent to the Writer.
+natural, clear phrasing, tone, style, and citations. Factual rejections must
+identify the unsupported claim and insufficient evidence; reviewers should not
+demand unsupplied evidence or reject only for optional stylistic improvements.
+It returns a structured JSON verdict. On rejection, its feedback is sent to the Writer.
 This review gate allows an initial review plus up to three revisions; the
 workflow stops with an error if the final attempt is still rejected or lacks
 required inline citations.
@@ -171,7 +230,7 @@ page. This creates local files; it does not upload or deploy them.
 ## Assumptions
 
 - The topic is provided in English, and the user can answer clarification
-  prompts in the terminal if asked.
+  prompts in the Streamlit app or terminal if asked.
 - The configured API key is valid, billing is enabled as needed, and the
   account can use both specified model IDs and `web_search`.
 - Web search can return enough credible material in at most two tool calls.
@@ -183,8 +242,7 @@ page. This creates local files; it does not upload or deploy them.
 ## Out of scope
 
 - Hosting, deployment, CMS integration, scheduling, or social-media publishing.
-- A web interface, persistent database, user accounts, or multi-user
-  collaboration.
+- Persistent database, user accounts, or multi-user collaboration.
 - Fact-checking by a human, independent source crawling, or a guarantee that
   model-generated research and citations are accurate.
 - Additional research tools, unlimited search, configurable review thresholds,

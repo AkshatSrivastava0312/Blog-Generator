@@ -40,3 +40,6 @@ uploads/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Program outputs
+published/*
