@@ -1,0 +1,131 @@
+<mxfile host="app.diagrams.net" modified="2026-12-19T10:54:00.000Z" agent="Copilot" version="24.7.17" type="device">
+  <diagram id="latest-blog-workflow" name="Latest Blog Workflow">
+    <mxGraphModel dx="1800" dy="1050" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2000" pageHeight="1200" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+
+        <mxCell id="title" value="Blog Generator - Latest Workflow" style="text;html=1;align=center;verticalAlign=middle;fontSize=24;fontStyle=1;fontColor=#172033;" vertex="1" parent="1">
+          <mxGeometry x="650" y="20" width="700" height="50" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="topic" value="Topic Input&lt;br&gt;Streamlit or CLI" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dff3e4;strokeColor=#55a868;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="180" width="180" height="70" as="geometry"/>
+        </mxCell>
+        <mxCell id="local_check" value="Local topic check&lt;br&gt;Streamlit gibberish filter" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff3d6;strokeColor=#e6a700;" vertex="1" parent="1">
+          <mxGeometry x="270" y="150" width="170" height="130" as="geometry"/>
+        </mxCell>
+        <mxCell id="reject_local" value="Stop - malformed topic" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fde7e9;strokeColor=#dc3545;" vertex="1" parent="1">
+          <mxGeometry x="265" y="330" width="180" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="moderation1" value="Moderation Gate 1&lt;br&gt;omni-moderation-latest&lt;br&gt;Topic" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff3d6;strokeColor=#e6a700;" vertex="1" parent="1">
+          <mxGeometry x="500" y="150" width="190" height="130" as="geometry"/>
+        </mxCell>
+        <mxCell id="reject_moderation" value="Stop - unsafe or unavailable moderation" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fde7e9;strokeColor=#dc3545;" vertex="1" parent="1">
+          <mxGeometry x="500" y="330" width="190" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="clarifier" value="Clarifier Agent&lt;br&gt;gpt-6-luna&lt;br&gt;0-3 questions" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbe8fb;strokeColor=#4a78c2;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="750" y="180" width="180" height="70" as="geometry"/>
+        </mxCell>
+        <mxCell id="brief" value="User answers + brief&lt;br&gt;Blank answers omitted" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbe8fb;strokeColor=#4a78c2;" vertex="1" parent="1">
+          <mxGeometry x="980" y="180" width="180" height="70" as="geometry"/>
+        </mxCell>
+        <mxCell id="moderation2" value="Moderation Gate 2&lt;br&gt;Topic + clarifications" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff3d6;strokeColor=#e6a700;" vertex="1" parent="1">
+          <mxGeometry x="1210" y="150" width="190" height="130" as="geometry"/>
+        </mxCell>
+        <mxCell id="reject_moderation2" value="Stop - unsafe or unavailable moderation" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fde7e9;strokeColor=#dc3545;" vertex="1" parent="1">
+          <mxGeometry x="1210" y="330" width="190" height="60" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="research" value="Researcher Agent&lt;br&gt;gpt-6-luna + web_search&lt;br&gt;Exactly 4 reference facts" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbe8fb;strokeColor=#4a78c2;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="1450" y="180" width="220" height="70" as="geometry"/>
+        </mxCell>
+        <mxCell id="news_choice" value="Include recent news?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff3d6;strokeColor=#e6a700;" vertex="1" parent="1">
+          <mxGeometry x="1720" y="150" width="170" height="130" as="geometry"/>
+        </mxCell>
+        <mxCell id="newsdata" value="NewsData.io free latest API&lt;br&gt;NEWSDATA_API_KEY&lt;br&gt;English, past 48-hour window" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#edf3ff;strokeColor=#6e86b7;" vertex="1" parent="1">
+          <mxGeometry x="1720" y="330" width="220" height="80" as="geometry"/>
+        </mxCell>
+        <mxCell id="merge" value="Merge research&lt;br&gt;Up to 2 news items + 2-4 references&lt;br&gt;Exactly 4 unique sources" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#edf3ff;strokeColor=#6e86b7;" vertex="1" parent="1">
+          <mxGeometry x="1450" y="330" width="220" height="80" as="geometry"/>
+        </mxCell>
+        <mxCell id="writer" value="Writer Agent&lt;br&gt;gpt-6-luna&lt;br&gt;Structured Markdown + [1]-[4]" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbe8fb;strokeColor=#4a78c2;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="1450" y="470" width="220" height="80" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="content" value="Content Verifier&lt;br&gt;Facts, tone, style, citations" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fde0f0;strokeColor=#d63384;" vertex="1" parent="1">
+          <mxGeometry x="1190" y="445" width="210" height="130" as="geometry"/>
+        </mxCell>
+        <mxCell id="revision" value="Revision loop&lt;br&gt;3 revisions maximum" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fde7e9;strokeColor=#dc3545;" vertex="1" parent="1">
+          <mxGeometry x="940" y="480" width="190" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="fallback1" value="Not approved after 3 revisions&lt;br&gt;Keep latest draft + record feedback" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff1cc;strokeColor=#e6a700;" vertex="1" parent="1">
+          <mxGeometry x="1180" y="620" width="230" height="70" as="geometry"/>
+        </mxCell>
+        <mxCell id="editor" value="Editor Agent&lt;br&gt;Structure, grammar, readability" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fde0f0;strokeColor=#d63384;" vertex="1" parent="1">
+          <mxGeometry x="790" y="445" width="210" height="130" as="geometry"/>
+        </mxCell>
+        <mxCell id="revision_editor" value="Editor revision loop&lt;br&gt;3 revisions maximum" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fde7e9;strokeColor=#dc3545;" vertex="1" parent="1">
+          <mxGeometry x="790" y="620" width="210" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="fallback2" value="Not approved after 3 revisions&lt;br&gt;Keep latest draft + record feedback" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff1cc;strokeColor=#e6a700;" vertex="1" parent="1">
+          <mxGeometry x="780" y="730" width="230" height="70" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="approved" value="Draft accepted&lt;br&gt;All required citations present" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dff3e4;strokeColor=#55a868;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="500" y="475" width="200" height="70" as="geometry"/>
+        </mxCell>
+        <mxCell id="fallback_merge" value="Review fallback notes merged&lt;br&gt;User-facing + metadata + Markdown + HTML" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff1cc;strokeColor=#e6a700;" vertex="1" parent="1">
+          <mxGeometry x="500" y="730" width="230" height="70" as="geometry"/>
+        </mxCell>
+        <mxCell id="image" value="Image Designer&lt;br&gt;Prompt: gpt-6-luna&lt;br&gt;Generate: gpt-image-2.5-flare&lt;br&gt;1536 x 1024 PNG" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbe8fb;strokeColor=#4a78c2;" vertex="1" parent="1">
+          <mxGeometry x="240" y="475" width="220" height="80" as="geometry"/>
+        </mxCell>
+        <mxCell id="tags" value="Tag Generator&lt;br&gt;Exactly 3 tags" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbe8fb;strokeColor=#4a78c2;" vertex="1" parent="1">
+          <mxGeometry x="40" y="475" width="150" height="80" as="geometry"/>
+        </mxCell>
+        <mxCell id="html" value="Local HTML Developer&lt;br&gt;Escape content + add image, tags, sources" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbe8fb;strokeColor=#4a78c2;" vertex="1" parent="1">
+          <mxGeometry x="40" y="620" width="220" height="80" as="geometry"/>
+        </mxCell>
+        <mxCell id="streamlit_output" value="Streamlit result&lt;br&gt;Preview + ZIP download&lt;br&gt;Session memory only" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dff3e4;strokeColor=#55a868;" vertex="1" parent="1">
+          <mxGeometry x="40" y="730" width="220" height="90" as="geometry"/>
+        </mxCell>
+        <mxCell id="cli_output" value="CLI published folder&lt;br&gt;article.md, index.html&lt;br&gt;header.png, metadata.json" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dff3e4;strokeColor=#55a868;" vertex="1" parent="1">
+          <mxGeometry x="280" y="730" width="200" height="90" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="edge1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" edge="1" parent="1" source="topic" target="local_check"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="edge2" value="passed" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" edge="1" parent="1" source="local_check" target="moderation1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="edge3" value="flagged" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" edge="1" parent="1" source="local_check" target="reject_local"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="edge4" value="passed" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" edge="1" parent="1" source="moderation1" target="clarifier"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="edge5" value="flagged/unavailable" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" edge="1" parent="1" source="moderation1" target="reject_moderation"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="edge6" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" edge="1" parent="1" source="clarifier" target="brief"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="edge7" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" edge="1" parent="1" source="brief" target="moderation2"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="edge8" value="passed" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" edge="1" parent="1" source="moderation2" target="research"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="edge9" value="flagged/unavailable" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" edge="1" parent="1" source="moderation2" target="reject_moderation2"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="edge10" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" edge="1" parent="1" source="research" target="news_choice"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="edge11" value="yes" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" edge="1" parent="1" source="news_choice" target="newsdata"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="edge12" value="no" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;dashed=1;" edge="1" parent="1" source="news_choice" target="merge"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="edge13" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" edge="1" parent="1" source="newsdata" target="merge"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="edge14" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" edge="1" parent="1" source="merge" target="writer"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="edge15" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" edge="1" parent="1" source="writer" target="content"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="edge16" value="rejected" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" edge="1" parent="1" source="content" target="revision"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="edge17" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;dashed=1;" edge="1" parent="1" source="revision" target="writer"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1035" y="550"/><mxPoint x="1560" y="550"/></Array></mxGeometry></mxCell>
+        <mxCell id="edge18" value="approved" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" edge="1" parent="1" source="content" target="editor"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="edge19" value="fallback after 3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" edge="1" parent="1" source="content" target="fallback1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="edge20" value="fallback draft" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" edge="1" parent="1" source="fallback1" target="editor"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="edge21" value="rejected" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" edge="1" parent="1" source="editor" target="revision_editor"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="edge22" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;dashed=1;" edge="1" parent="1" source="revision_editor" target="writer"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="895" y="590"/><mxPoint x="1560" y="590"/></Array></mxGeometry></mxCell>
+        <mxCell id="edge23" value="fallback after 3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" edge="1" parent="1" source="editor" target="fallback2"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="edge24" value="approved" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" edge="1" parent="1" source="editor" target="approved"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="edge25" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" edge="1" parent="1" source="fallback2" target="fallback_merge"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="edge26" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" edge="1" parent="1" source="approved" target="image"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="edge27" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" edge="1" parent="1" source="fallback_merge" target="image"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="edge28" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" edge="1" parent="1" source="image" target="tags"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="edge29" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" edge="1" parent="1" source="tags" target="html"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="edge30" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" edge="1" parent="1" source="html" target="streamlit_output"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="edge31" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" edge="1" parent="1" source="html" target="cli_output"><mxGeometry relative="1" as="geometry"/></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

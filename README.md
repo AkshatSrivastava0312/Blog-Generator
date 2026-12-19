@@ -1,7 +1,8 @@
 # Blog Generator
 
 This project implements the blog-production workflow shown in
-[`Blog Workflow.png`](<Blog Workflow.png>). It takes a topic,
+[`Blog Workflow.png`](<Blog Workflow.png>) and the editable
+[`Blog Workflow.drawio`](<Blog Workflow.drawio>) diagram. It takes a topic,
 clarifies the brief, researches supporting facts, writes and reviews an article,
 generates a header image and tags, and creates a local HTML page. Use the
 Streamlit frontend or run the workflow from the command line.
