@@ -6,13 +6,18 @@ import argparse
 import base64
 import html
 import json
+import os
 import re
 import sys
 from dataclasses import dataclass
 from datetime import datetime
+from json import JSONDecodeError
 from pathlib import Path
 from typing import Any, Callable
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
 
 from dotenv import load_dotenv
 from openai import OpenAI, OpenAIError
@@ -161,6 +166,131 @@ def clarify_topic(client: OpenAI, topic: str) -> str:
     for index, question in enumerate(questions, start=1):
         answers.append(input(f"\nClarification {index}/{len(questions)}: {question}\n> "))
     return build_clarification_brief(questions, answers)
+
+
+def fetch_newsdata_articles(
+    topic: str,
+    *,
+    api_key: str | None = None,
+    max_items: int = 4,
+    timeout_seconds: int = 15,
+) -> list[ResearchFact]:
+    """Fetch recent English news from NewsData.io's free-plan latest endpoint."""
+    key = (api_key if api_key is not None else os.getenv("NEWSDATA_API_KEY", "")).strip()
+    if not key:
+        raise RuntimeError(
+            "Recent-news research requires NEWSDATA_API_KEY in the environment "
+            "or .env file."
+        )
+    if max_items < 1:
+        return []
+
+    query = urlencode(
+        {
+            "apikey": key,
+            "q": topic,
+            "language": "en",
+            "size": min(max_items, 10),
+        }
+    )
+    request = Request(
+        f"https://newsdata.io/api/1/latest?{query}",
+        headers={"Accept": "application/json"},
+    )
+    try:
+        with urlopen(request, timeout=timeout_seconds) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except HTTPError as error:
+        raise RuntimeError(
+            f"NewsData.io returned HTTP {error.code}. "
+            "Verify the free-plan API key and available daily credits."
+        ) from error
+    except (URLError, TimeoutError) as error:
+        raise RuntimeError(
+            f"Could not reach NewsData.io: {error}"
+        ) from error
+    except (JSONDecodeError, UnicodeDecodeError) as error:
+        raise RuntimeError(
+            "NewsData.io returned an invalid JSON response."
+        ) from error
+
+    if not isinstance(payload, dict):
+        raise RuntimeError("NewsData.io returned an invalid response shape.")
+    if payload.get("status") != "success":
+        message = payload.get("message")
+        raise RuntimeError(
+            f"NewsData.io could not complete the news request"
+            f"{': ' + str(message) if message else '.'}"
+        )
+
+    raw_articles = payload.get("results")
+    if not isinstance(raw_articles, list):
+        raise RuntimeError("NewsData.io returned no usable news results.")
+
+    articles: list[ResearchFact] = []
+    seen_urls: set[str] = set()
+    for item in raw_articles:
+        if not isinstance(item, dict):
+            continue
+        title = item.get("title")
+        url = item.get("link")
+        if not isinstance(title, str) or not title.strip():
+            continue
+        if not isinstance(url, str):
+            continue
+        parsed_url = urlparse(url)
+        if parsed_url.scheme not in {"http", "https"} or not parsed_url.netloc:
+            continue
+        normalized_url = url.strip()
+        if normalized_url in seen_urls:
+            continue
+
+        excerpt = item.get("description") or item.get("content") or item.get("title")
+        if not isinstance(excerpt, str) or not excerpt.strip():
+            excerpt = title.strip()
+        source_name = item.get("source_name") or item.get("source_id") or "NewsData.io"
+        if not isinstance(source_name, str) or not source_name.strip():
+            source_name = "NewsData.io"
+
+        articles.append(
+            ResearchFact(
+                fact=title.strip(),
+                excerpt=excerpt.strip(),
+                title=source_name.strip(),
+                url=normalized_url,
+            )
+        )
+        seen_urls.add(normalized_url)
+        if len(articles) == max_items:
+            break
+
+    if not articles:
+        raise RuntimeError(
+            "NewsData.io returned no recent English news articles for this topic "
+            "within the free-plan coverage window."
+        )
+    return articles
+
+
+def merge_news_research(
+    web_research: Research,
+    news_articles: list[ResearchFact],
+) -> Research:
+    """Combine up to two current-news items with four-source web research."""
+    facts: list[ResearchFact] = []
+    seen_urls: set[str] = set()
+    for fact in news_articles[:2] + web_research.facts:
+        if fact.url in seen_urls:
+            continue
+        facts.append(fact)
+        seen_urls.add(fact.url)
+        if len(facts) == 4:
+            break
+    if len(facts) != 4:
+        raise RuntimeError(
+            "Could not combine NewsData.io and web research into four unique sources."
+        )
+    return Research(facts=facts)
 
 
 def research_topic(client: OpenAI, topic: str, brief: str) -> Research:
@@ -602,6 +732,7 @@ def generate_post(
     topic: str,
     *,
     brief: str | None = None,
+    include_news: bool = False,
     client: OpenAI | None = None,
     progress_callback: Callable[[str], None] | None = None,
 ) -> GeneratedPost:
@@ -622,6 +753,11 @@ def generate_post(
     ensure_content_allowed(workflow_client, topic, brief)
     announce("Researcher Agent: searching for verified facts and sources...")
     research = research_topic(workflow_client, topic, brief)
+    if include_news:
+        announce("NewsData.io: fetching recent news for the selected topic...")
+        news_articles = fetch_newsdata_articles(topic, max_items=4)
+        research = merge_news_research(research, news_articles)
+        announce("Researcher Agent: combining recent news with reference sources...")
     announce("Writer Agent: drafting the article...")
     title, markdown = write_draft(workflow_client, topic, brief, research)
 
@@ -684,12 +820,14 @@ def run_workflow(
     output_root: Path,
     *,
     brief: str | None = None,
+    include_news: bool = False,
     client: OpenAI | None = None,
     progress_callback: Callable[[str], None] | None = None,
 ) -> Path:
     post = generate_post(
         topic,
         brief=brief,
+        include_news=include_news,
         client=client,
         progress_callback=progress_callback,
     )
@@ -723,7 +861,15 @@ def main() -> int:
         parser.error("A non-empty blog topic is required.")
 
     try:
-        publish_dir = run_workflow(topic, args.output)
+        include_news_answer = input(
+            "Include recent news from NewsData.io? (free plan, past 48 hours) [y/N]: "
+        ).strip().casefold()
+        include_news = include_news_answer in {"y", "yes"}
+        publish_dir = run_workflow(
+            topic,
+            args.output,
+            include_news=include_news,
+        )
     except ContentModerationError as error:
         print(str(error), file=sys.stderr)
         return 1

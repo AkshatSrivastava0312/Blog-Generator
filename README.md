@@ -13,6 +13,8 @@ Streamlit frontend or run the workflow from the command line.
 - Python and the dependencies listed in [`requirements.txt`](requirements.txt).
 - An `OPENAI_API_KEY` set in the environment or in a `.env` file in this
   directory. Keep the key private; do not commit `.env`.
+- An optional `NEWSDATA_API_KEY` set in the environment or `.env` file when
+  you want to include recent news in an article.
 - API access to `gpt-6-luna`, `gpt-image-2.5-flare`, and the Responses API
   `web_search` tool, plus `omni-moderation-latest`.
 
@@ -55,6 +57,7 @@ Deploy this repository with `app.py` as the entry point. Add your API key as
 
 ```toml
 OPENAI_API_KEY = "your-api-key"
+NEWSDATA_API_KEY = "your-newsdata-api-key"
 ```
 
 Community Cloud's local filesystem is not used for article persistence. Each
@@ -74,6 +77,15 @@ button but does not stop someone from opening new sessions. For a public
 deployment, use a shared rate limiter or hosting/proxy-level controls for
 cross-session protection.
 
+Before generation, the app asks whether to include recent news. When selected,
+the workflow uses `NEWSDATA_API_KEY` and the free NewsData.io latest-news
+endpoint to retrieve up to four English news items. NewsData.io's free plan
+covers the past 48 hours and is subject to its daily credit limit. The workflow
+adds up to two unique news results to the four-source research package alongside
+existing web research. If the key is missing or NewsData.io returns no usable
+recent items, generation stops with a clear error instead of silently omitting
+the requested news coverage.
+
 ## Run from the command line
 
 Pass a topic on the command line:
@@ -87,6 +99,10 @@ Or omit the topic to be prompted interactively:
 ```powershell
 .\.venv\Scripts\python.exe blog_workflow.py
 ```
+
+The command-line workflow also asks whether to include recent news. Set
+`NEWSDATA_API_KEY` in `.env` before answering yes. The free NewsData.io plan
+provides access to recent items only within its free-plan limits.
 
 Choose a different output root with `--output`:
 

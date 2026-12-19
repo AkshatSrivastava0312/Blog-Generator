@@ -67,6 +67,7 @@ Streamlit Community Cloud, add it to the app's **Secrets** settings:
 
 ```toml
 OPENAI_API_KEY = "your-api-key"
+NEWSDATA_API_KEY = "your-newsdata-api-key"
 ```
 
 Do not share the key or commit `.env` to source control.
@@ -82,6 +83,16 @@ terminal when using the command-line interface. Blank answers are ignored.
 The Researcher is asked for exactly four cited facts and the API request limits
 web-search tool calls to two. The workflow validates each result's fields and
 URL format, but it does not independently verify the source contents.
+
+## Can the article include recent news?
+
+Yes. In the Streamlit app, select **Include recent news from NewsData.io**.
+In the command-line workflow, answer yes when asked at startup. Set
+`NEWSDATA_API_KEY` in `.env` or the environment. The workflow uses NewsData.io's
+free `latest` endpoint, subject to its 48-hour coverage and daily credit limits.
+It adds up to two unique news items to the research, for a total of four sources.
+If the key or usable recent results are unavailable, the workflow reports the
+problem rather than pretending that news was included.
 
 ## What happens if a reviewer rejects the article?
 

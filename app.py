@@ -158,6 +158,7 @@ def _configured_api_key() -> str:
 def _reset_app_state() -> None:
     app_state_keys = {
         "blog_topic",
+        "include_recent_news",
         "openai_api_key",
         "clarification_questions",
         "clarification_topic",
@@ -193,6 +194,7 @@ def _set_app_page(page: str) -> None:
     if page == "instructions":
         input_keys = {
             "blog_topic",
+            "include_recent_news",
             "openai_api_key",
         }
         for key in list(st.session_state):
@@ -321,6 +323,12 @@ def _render_blog_generator(api_key: str) -> None:
         key="blog_topic",
         placeholder="For example: How AI is changing software development",
     ).strip()
+    include_recent_news = st.checkbox(
+        "Include recent news from NewsData.io "
+        "(free plan: past 48 hours)",
+        key="include_recent_news",
+        help="Uses NEWSDATA_API_KEY to add recent news coverage to the research.",
+    )
 
     start_requested = st.button(
         "Start: clarify the topic",
@@ -396,6 +404,7 @@ def _render_blog_generator(api_key: str) -> None:
                     post = generate_post(
                         topic,
                         brief=brief,
+                        include_news=include_recent_news,
                         client=OpenAI(api_key=api_key),
                         progress_callback=lambda message: status.update(
                             label=message

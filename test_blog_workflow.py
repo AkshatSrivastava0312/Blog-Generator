@@ -1,4 +1,6 @@
 import unittest
+import json
+import os
 from pathlib import Path
 from unittest.mock import patch
 
@@ -13,8 +15,10 @@ from blog_workflow import (
     build_clarification_brief,
     clarification_questions,
     ensure_content_allowed,
+    fetch_newsdata_articles,
     markdown_to_html,
     make_html,
+    merge_news_research,
     pass_review_gate,
     review_draft,
     run_workflow,
@@ -24,6 +28,74 @@ from blog_workflow import (
 
 
 class BlogWorkflowTests(unittest.TestCase):
+    def test_newsdata_fetch_returns_recent_news_facts(self):
+        payload = {
+            "status": "success",
+            "results": [
+                {
+                    "title": "A recent development",
+                    "description": "A brief description of the development.",
+                    "link": "https://example.com/news/1",
+                    "source_name": "Example News",
+                }
+            ],
+        }
+        response = unittest.mock.MagicMock()
+        response.__enter__.return_value = response
+        response.read.return_value = json.dumps(payload).encode("utf-8")
+
+        with patch("blog_workflow.urlopen", return_value=response) as request_url:
+            articles = fetch_newsdata_articles(
+                "Example topic",
+                api_key="test-news-key",
+                max_items=4,
+            )
+
+        self.assertEqual(len(articles), 1)
+        self.assertEqual(articles[0].fact, "A recent development")
+        self.assertEqual(articles[0].title, "Example News")
+        request = request_url.call_args.args[0]
+        self.assertIn("newsdata.io/api/1/latest", request.full_url)
+        self.assertIn("apikey=test-news-key", request.full_url)
+        self.assertIn("size=4", request.full_url)
+
+    def test_newsdata_fetch_requires_an_api_key(self):
+        with patch.dict(os.environ, {"NEWSDATA_API_KEY": ""}, clear=False):
+            with self.assertRaisesRegex(RuntimeError, "NEWSDATA_API_KEY"):
+                fetch_newsdata_articles("Example topic", api_key="")
+
+    def test_news_research_is_combined_with_web_research(self):
+        news = [
+            ResearchFact(
+                "Recent news fact",
+                "Recent evidence",
+                "News Source",
+                "https://news.example.com/article",
+            ),
+            ResearchFact(
+                "Second recent news fact",
+                "Second recent evidence",
+                "Another News Source",
+                "https://news.example.com/article-2",
+            ),
+        ]
+        web = [
+            ResearchFact(
+                f"Reference fact {index}",
+                f"Reference evidence {index}",
+                f"Reference source {index}",
+                f"https://reference.example.com/{index}",
+            )
+            for index in range(1, 5)
+        ]
+
+        combined = merge_news_research(Research(facts=web), news)
+
+        self.assertEqual(len(combined.facts), 4)
+        self.assertEqual(combined.facts[0].title, "News Source")
+        self.assertEqual(combined.facts[1].title, "Another News Source")
+        self.assertEqual(combined.facts[2].url, "https://reference.example.com/1")
+
     def test_text_generation_uses_gpt_6_luna_model(self):
         client = unittest.mock.Mock()
         client.responses.create.return_value.output_text = '{"ok": true}'
