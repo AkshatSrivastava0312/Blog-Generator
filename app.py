@@ -175,6 +175,11 @@ def _reset_app_state() -> None:
 def _render_generated_post(post: GeneratedPost) -> None:
     metadata = post.metadata
     st.success("Your article is ready.")
+    if metadata.get("review_fallback"):
+        st.warning(
+            metadata.get("review_notice")
+            or "Review fallback: the article proceeded after 3 revision attempts."
+        )
     st.subheader(metadata["title"])
     st.caption(" | ".join(metadata["tags"]))
     st.image(post.header_image, width="stretch")

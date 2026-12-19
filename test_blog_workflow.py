@@ -21,6 +21,8 @@ from blog_workflow import (
     merge_news_research,
     pass_review_gate,
     review_draft,
+    repair_citation_placement,
+    apply_requested_citation_placement,
     run_workflow,
     slugify,
     write_draft,
@@ -28,6 +30,24 @@ from blog_workflow import (
 
 
 class BlogWorkflowTests(unittest.TestCase):
+    def test_explicit_verifier_citation_instruction_is_applied_programmatically(self):
+        markdown = (
+            "The Insights IAS entry published on October 12, 2024 offers only "
+            "a short excerpt. Other claims appear elsewhere."
+        )
+        feedback = (
+            "Add citation [1] to the sentence about the Insights IAS entry's "
+            "date and the limits of its excerpt."
+        )
+
+        repaired = apply_requested_citation_placement(markdown, feedback)
+
+        self.assertIn(
+            "Insights IAS entry published on October 12, 2024 offers only "
+            "a short excerpt [1].",
+            repaired,
+        )
+
     def test_newsdata_fetch_returns_recent_news_facts(self):
         payload = {
             "status": "success",
@@ -224,6 +244,28 @@ class BlogWorkflowTests(unittest.TestCase):
         self.assertIn("Example Source", page)
         self.assertIn("gardening", page)
 
+    def test_make_html_includes_review_fallback_notice(self):
+        research = Research(
+            facts=[
+                ResearchFact(
+                    "A cited fact",
+                    "A supporting excerpt.",
+                    "Example Source",
+                    "https://example.com/fact",
+                )
+            ]
+        )
+        page = make_html(
+            "Example",
+            "An article.",
+            ["gardening"],
+            research,
+            "header.png",
+            review_notice="Automated review fallback after 3 revision attempts.",
+        )
+        self.assertIn("Review note:", page)
+        self.assertIn("Automated review fallback", page)
+
     def test_writer_prompt_grounds_revisions_in_evidence(self):
         research = Research(
             facts=[
@@ -250,6 +292,7 @@ class BlogWorkflowTests(unittest.TestCase):
 
         prompt = ask.call_args.kwargs["prompt"]
         self.assertIn("immediately after the claim it supports", prompt)
+        self.assertIn("Preserve the meaning of the numbered research records", prompt)
         self.assertIn("address each actionable point", prompt)
         self.assertIn("Support the efficiency claim with evidence.", prompt)
         self.assertIn("specific paraphrased examples or findings", prompt)
@@ -279,8 +322,42 @@ class BlogWorkflowTests(unittest.TestCase):
 
         prompt = ask.call_args.kwargs["prompt"]
         self.assertIn("which research evidence is insufficient", prompt)
+        self.assertIn("citation-to-evidence mapping", prompt)
+        self.assertIn("cite each relevant record immediately", prompt)
         self.assertIn("do not demand new evidence", prompt)
         self.assertIn("do not reject solely to suggest", prompt)
+
+    def test_citation_repair_prompt_preserves_numbered_evidence_mapping(self):
+        research = Research(
+            facts=[
+                ResearchFact(
+                    f"Fact {index}",
+                    f"Evidence {index}",
+                    f"Source {index}",
+                    f"https://example.com/{index}",
+                )
+                for index in range(1, 5)
+            ]
+        )
+        with patch(
+            "blog_workflow.ask_json",
+            return_value={"title": "A Title", "markdown": "A revised [1] [2] [3] [4]"},
+        ) as ask:
+            repair_citation_placement(
+                object(),
+                "Topic",
+                "Brief",
+                research,
+                title="A Title",
+                markdown="An original draft",
+                feedback="[3] belongs after the heat-wave claim.",
+            )
+
+        prompt = ask.call_args.kwargs["prompt"]
+        self.assertIn("smallest", prompt)
+        self.assertIn("Do not rewrite unrelated paragraphs", prompt)
+        self.assertIn("[1] supports only the [1] research record", prompt)
+        self.assertIn("remove or soften that claim", prompt)
 
     def test_citation_placement_feedback_is_hardened_for_the_writer(self):
         research = Research(
@@ -306,11 +383,11 @@ class BlogWorkflowTests(unittest.TestCase):
                 ],
             ),
             patch(
-                "blog_workflow.write_draft",
+                "blog_workflow.repair_citation_placement",
                 return_value=("Revised title", "Revised [1] [2] [3] [4]"),
-            ) as writer,
+            ) as repair,
         ):
-            title, markdown = pass_review_gate(
+            title, markdown, feedback = pass_review_gate(
                 object(),
                 stage="content_verifier",
                 topic="Topic",
@@ -320,13 +397,14 @@ class BlogWorkflowTests(unittest.TestCase):
                 markdown="Draft [1] [2] [3] [4]",
             )
 
-        revision_feedback = writer.call_args.kwargs["feedback"]
-        self.assertIn("immediately after the claim", revision_feedback)
-        self.assertIn("Do not move citations", revision_feedback)
+        repair_feedback = repair.call_args.kwargs["feedback"]
+        self.assertIn("immediately after the claim", repair_feedback)
+        self.assertIn("Do not move citations", repair_feedback)
         self.assertEqual(title, "Revised title")
         self.assertIn("[4]", markdown)
+        self.assertIsNone(feedback)
 
-    def test_review_gate_stops_after_three_revisions(self):
+    def test_review_gate_proceeds_after_three_revisions(self):
         research = Research(
             facts=[
                 ResearchFact(
@@ -347,9 +425,8 @@ class BlogWorkflowTests(unittest.TestCase):
                     for index in range(1, MAX_REVISION_ATTEMPTS + 1)
                 ],
             ) as writer,
-            self.assertRaisesRegex(RuntimeError, "3 revision attempts"),
         ):
-            pass_review_gate(
+            title, markdown, feedback = pass_review_gate(
                 object(),
                 stage="editor",
                 topic="Topic",
@@ -360,6 +437,9 @@ class BlogWorkflowTests(unittest.TestCase):
             )
         self.assertEqual(review.call_count, MAX_REVISION_ATTEMPTS + 1)
         self.assertEqual(writer.call_count, MAX_REVISION_ATTEMPTS)
+        self.assertEqual(title, "Title 3")
+        self.assertEqual(markdown, "Draft 3 [1] [2] [3] [4]")
+        self.assertEqual(feedback, "Revise")
 
 
 if __name__ == "__main__":

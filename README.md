@@ -77,6 +77,12 @@ button but does not stop someone from opening new sessions. For a public
 deployment, use a shared rate limiter or hosting/proxy-level controls for
 cross-session protection.
 
+Review gates allow three revision attempts. If the Content Verifier or Editor
+is still not fully approved after those revisions, the workflow proceeds with
+the latest draft instead of discarding it. The Streamlit app, HTML page,
+`article.md`, and `metadata.json` identify this fallback and record the final
+review feedback for reference.
+
 Before generation, the app asks whether to include recent news. When selected,
 the workflow uses `NEWSDATA_API_KEY` and the free NewsData.io latest-news
 endpoint to retrieve up to four English news items. NewsData.io's free plan
@@ -170,8 +176,8 @@ identify the unsupported claim and insufficient evidence; reviewers should not
 demand unsupplied evidence or reject only for optional stylistic improvements.
 It returns a structured JSON verdict. On rejection, its feedback is sent to the Writer.
 This review gate allows an initial review plus up to three revisions; the
-workflow stops with an error if the final attempt is still rejected or lacks
-required inline citations.
+workflow proceeds with the latest draft if the final attempt is still rejected
+or lacks required inline citations. The fallback is recorded as a visible note.
 
 **Input:** Draft title, Markdown article, and the four research records.
 
@@ -184,8 +190,8 @@ Editor.
 **Working:** Performs a second review, focusing on structure, grammar,
 readability, and consistency, as well as the supplied research and citations.
 It can request up to three revisions, in addition to the initial review. If the
-draft is still not approved, the workflow stops rather than publishing an
-unapproved article.
+draft is still not approved after those revisions, the workflow proceeds with
+the latest draft and records the fallback for reference.
 
 **Input:** The title and draft approved by the Content Verifier, plus the
 research records.

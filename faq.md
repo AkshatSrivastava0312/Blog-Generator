@@ -101,8 +101,8 @@ Editor each perform an initial review and may then request up to three revisions
 For the Content Verifier, an approved draft must also contain inline citations
 `[1]` through `[4]`; missing markers are converted into revision feedback even
 if the model returned `approved: true`. If a gate still rejects the draft after
-the revision limit, the workflow stops with an error instead of continuing to
-publication.
+the revision limit, the workflow proceeds with the latest draft and adds a
+review-fallback note to the app, HTML, Markdown, and metadata for reference.
 
 ## Can I submit feedback?
 
