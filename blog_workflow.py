@@ -411,7 +411,12 @@ def write_draft(
             "claims the supplied evidence does not establish. Do not invent "
             "statistics or use quotation marks for paraphrased excerpts. On "
             "revision, address each actionable point in the feedback without "
-            "adding unsupported claims. Return a concise title and the complete "
+            "adding unsupported claims. Citation markers must stay beside the "
+            "exact sentence or clause that uses the corresponding evidence; do "
+            "not move a marker to a later paragraph or collect citations at the "
+            "end of a section. On a citation-placement rejection, revise the "
+            "original claim sentence itself so the required marker appears "
+            "immediately afterward. Return a concise title and the complete "
             "post body (do not include a duplicate title heading).\n"
             f"Topic: {topic}\nBrief and clarifications: {brief}\n"
             f"Verified research:\n{render_facts(research)}\n"
@@ -506,6 +511,17 @@ def pass_review_gate(
             feedback = (
                 "Add inline citations for each researched fact using these "
                 f"citation numbers: {', '.join(missing_citations)}."
+            )
+        elif stage == "content_verifier" and re.search(
+            r"citation|cited|cite|inline",
+            feedback,
+            flags=re.IGNORECASE,
+        ):
+            feedback = (
+                f"{feedback} Revise the exact claim sentence so each disputed "
+                "citation appears immediately after the claim it supports. "
+                "Do not move citations to a later sentence or add them only at "
+                "the end of the paragraph."
             )
         if revision_attempt == MAX_REVISION_ATTEMPTS:
             break

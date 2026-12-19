@@ -282,6 +282,50 @@ class BlogWorkflowTests(unittest.TestCase):
         self.assertIn("do not demand new evidence", prompt)
         self.assertIn("do not reject solely to suggest", prompt)
 
+    def test_citation_placement_feedback_is_hardened_for_the_writer(self):
+        research = Research(
+            facts=[
+                ResearchFact(
+                    f"Fact {index}",
+                    f"Evidence {index}",
+                    f"Source {index}",
+                    f"https://example.com/{index}",
+                )
+                for index in range(1, 5)
+            ]
+        )
+        with (
+            patch(
+                "blog_workflow.review_draft",
+                side_effect=[
+                    (
+                        False,
+                        "Add citations immediately after the introductory claim.",
+                    ),
+                    (True, ""),
+                ],
+            ),
+            patch(
+                "blog_workflow.write_draft",
+                return_value=("Revised title", "Revised [1] [2] [3] [4]"),
+            ) as writer,
+        ):
+            title, markdown = pass_review_gate(
+                object(),
+                stage="content_verifier",
+                topic="Topic",
+                brief="Brief",
+                research=research,
+                title="Title",
+                markdown="Draft [1] [2] [3] [4]",
+            )
+
+        revision_feedback = writer.call_args.kwargs["feedback"]
+        self.assertIn("immediately after the claim", revision_feedback)
+        self.assertIn("Do not move citations", revision_feedback)
+        self.assertEqual(title, "Revised title")
+        self.assertIn("[4]", markdown)
+
     def test_review_gate_stops_after_three_revisions(self):
         research = Research(
             facts=[
