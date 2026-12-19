@@ -21,6 +21,7 @@ from urllib.request import Request, urlopen
 
 from dotenv import load_dotenv
 from openai import OpenAI, OpenAIError
+from langsmith.wrappers import wrap_openai
 
 TEXT_MODEL = "gpt-6-luna"
 IMAGE_MODEL = "gpt-image-2.5-flare"
@@ -37,6 +38,36 @@ class ContentModerationError(RuntimeError):
 
     def __init__(self) -> None:
         super().__init__(CONTENT_REJECTION_MESSAGE)
+
+
+def configure_langsmith_tracing() -> None:
+    load_dotenv(override=True)
+    api_key = os.getenv("LANGSMITH_API_KEY", "").strip()
+    placeholder = "replace-with-new-langsmith-api-key"
+    tracing_requested = os.getenv("LANGSMITH_TRACING", "").strip().lower() in {
+        "true",
+        "1",
+        "yes",
+    }
+    if api_key and api_key != placeholder:
+        os.environ.setdefault("LANGSMITH_TRACING", "true")
+        os.environ.setdefault("LANGCHAIN_TRACING_V2", "true")
+        os.environ.setdefault("LANGSMITH_PROJECT", "Blog-Generator")
+    elif tracing_requested:
+        os.environ["LANGSMITH_TRACING"] = "false"
+        os.environ["LANGCHAIN_TRACING_V2"] = "false"
+
+
+def create_traced_openai_client(api_key: str | None = None) -> OpenAI:
+    configure_langsmith_tracing()
+    client = OpenAI(api_key=api_key) if api_key else OpenAI()
+    if os.getenv("LANGSMITH_TRACING", "").strip().lower() in {
+        "true",
+        "1",
+        "yes",
+    }:
+        return wrap_openai(client)
+    return client
 
 
 @dataclass(frozen=True)
@@ -908,8 +939,12 @@ def generate_post(
     client: OpenAI | None = None,
     progress_callback: Callable[[str], None] | None = None,
 ) -> GeneratedPost:
-    load_dotenv(override=True)
-    workflow_client = client if client is not None else OpenAI()
+    configure_langsmith_tracing()
+    workflow_client = (
+        client
+        if client is not None
+        else create_traced_openai_client()
+    )
 
     def announce(message: str) -> None:
         print(message)

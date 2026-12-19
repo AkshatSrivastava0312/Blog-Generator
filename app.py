@@ -19,6 +19,8 @@ from blog_workflow import (
     GeneratedPost,
     build_clarification_brief,
     clarification_questions,
+    configure_langsmith_tracing,
+    create_traced_openai_client,
     ensure_content_allowed,
     generate_post,
     slugify,
@@ -355,7 +357,7 @@ def _render_blog_generator(api_key: str) -> None:
             st.session_state["generated_topic"] = None
             try:
                 with st.spinner("Preparing clarifying questions..."):
-                    client = OpenAI(api_key=api_key)
+                    client = create_traced_openai_client(api_key)
                     ensure_content_allowed(client, topic)
                     questions = clarification_questions(client, topic)
             except ContentModerationError as error:
@@ -410,7 +412,7 @@ def _render_blog_generator(api_key: str) -> None:
                         topic,
                         brief=brief,
                         include_news=include_recent_news,
-                        client=OpenAI(api_key=api_key),
+                        client=create_traced_openai_client(api_key),
                         progress_callback=lambda message: status.update(
                             label=message
                         ),
@@ -511,6 +513,7 @@ def main() -> None:
         unsafe_allow_html=True,
     )
     load_dotenv(override=True)
+    configure_langsmith_tracing()
 
     if "app_started" not in st.session_state:
         st.session_state["app_started"] = False

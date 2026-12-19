@@ -16,6 +16,8 @@ Streamlit frontend or run the workflow from the command line.
   directory. Keep the key private; do not commit `.env`.
 - An optional `NEWSDATA_API_KEY` set in the environment or `.env` file when
   you want to include recent news in an article.
+- Optional LangSmith tracing with `LANGSMITH_API_KEY` in `.env`. Set
+  `LANGSMITH_TRACING=true` and optionally `LANGSMITH_PROJECT=Blog-Generator`.
 - API access to `gpt-6-luna`, `gpt-image-2.5-flare`, and the Responses API
   `web_search` tool, plus `omni-moderation-latest`.
 
